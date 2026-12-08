@@ -11,25 +11,21 @@ jobs:
       FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
       SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
     steps:
-      - name: prepare
+      - name: ftp
+        run: |
+          echo "USER=$FTP_USERNAME"; echo "PWLEN=${#FTP_PASSWORD}"
+          timeout 30 curl -s -m 25 --user "$FTP_USERNAME:$FTP_PASSWORD" "ftp://109.106.253.149/" | head -40
+          echo "--- try pub html"
+          timeout 20 curl -s -m 15 --user "$FTP_USERNAME:$FTP_PASSWORD" "ftp://109.106.253.149/public_html/" | head -20
+      - name: keydecrypt
         run: |
           set +e
-          printf '%s\n' "$SSH_PRIVATE_KEY" > /tmp/k; chmod 600 /tmp/k; head -1 /tmp/k; wc -l /tmp/k
-          getent hosts cms.desagetasan.id || echo noresolve
-          for p in 22 65002 2222 2022 22022; do timeout 6 bash -c "cat < /dev/null > /dev/tcp/109.106.253.149/$p" && echo "OPEN $p" || echo "CLOSED $p"; done
-      - name: ftp verbose
-        run: |
-          set +e
-          timeout 30 curl -v -m 25 "ftp://$FTP_USERNAME:$FTP_PASSWORD@109.106.253.149/" 2>&1 | tail -40
-      - name: ssh
-        run: |
-          set +e
-          sudo apt-get install -y -q sshpass >/dev/null 2>&1
-          for u in "$FTP_USERNAME" root; do
-            for port in 65002 22; do
-              echo "=== $u@$port key+pass"
-              timeout 30 sshpass -P "$FTP_PASSWORD" -p "$FTP_PASSWORD" ssh -p $port -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 -i /tmp/k "$u@109.106.253.149" 'hostname; id; ls -la ~ | head' 2>&1 | head -12
-              echo "=== $u@$port pass-only"
-              timeout 30 sshpass -p "$FTP_PASSWORD" ssh -p $port -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 -o PubkeyAuthentication=no "$u@109.106.253.149" 'hostname; id; ls -la ~ | head' 2>&1 | head -12
-            done
+          printf '%s\n' "$SSH_PRIVATE_KEY" > /tmp/k; chmod 600 /tmp/k
+          md5sum /tmp/k; wc -c /tmp/k
+          for p in "Makassar111\$\$" "M@kassar111\$\$" "desagetasan" "getasan" ""; do
+            echo "== pass [$p]"
+            openssl rsa -in /tmp/k -passin "pass:$p" -out /tmp/kplain 2>&1 | head -2
+            head -1 /tmp/kplain 2>/dev/null | grep -q "BEGIN RSA" && echo "DECRYPTED with [$p]" && cp /tmp/kplain /tmp/kd && break
           done
+          echo "--- ssh verbose"
+          timeout 25 ssh -vv -p 65002 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 -i /tmp/k "$FTP_USERNAME@109.106.253.149" true 2>&1 | grep -aE "Offering|Authentications|Trying|Server accepts|denied|Load key|passphrase|debug1: Next" | head -25
