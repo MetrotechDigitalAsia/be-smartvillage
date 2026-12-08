@@ -1,0 +1,35 @@
+name: johon-probe4
+on:
+  push:
+    branches: [johon-probe4]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: tools
+        run: sudo apt-get -qq update >/dev/null 2>&1; sudo apt-get -qq install -y lftp >/dev/null 2>&1; echo ok
+      - name: ftp creds matrix
+        run: |
+          set +e
+          test_login() {
+            U="$1"; P="$2"
+            echo "=== USER=[$U] PW=[${P:0:6}***]"
+            timeout 45 lftp -u "$U","$P" -e "set ftp:ssl-force true; set ssl:verify-certificate no; set ftp:passive-mode true; set ftp:ssl-protect-data true; set net:timeout 12; pwd; ls -la; quit" ftp://109.106.253.149 2>&1 | grep -vE "^\*|^(net|ssl|ftp|debug|mirror|xferz|jobqueue|cdset|reget|pget|put|mput|mget):" | head -30
+          }
+          demo_pw='Makassar111$$'
+          u_pw='M@kassar111$$'
+          test_login "ftp-info@desagetasan.id" "$demo_pw"
+          test_login "ftp-info@desagetasan.id" "$u_pw"
+          test_login "u1571641" "$demo_pw"
+          test_login "ftp-info" "Makassar111\$\$"
+          test_login "ftp-info@desagetasan.id" "desagetasan123"
+          test_login "ftp-info@desagetasan.id" "desagetasan"
+          test_login "ftp-info@desagetasan.id" "MetrotechDigitalAsia"
+      - name: hostinger panel probe
+        run: |
+          set +e
+          echo "=== hpanel root"; timeout 25 curl -sk -m 20 -D- -o /tmp/hp.html https://hpanel.hostinger.com/login 2>&1 | head -15; wc -c /tmp/hp.html
+          echo "=== api root"; timeout 25 curl -sk -m 20 -D- https://api.hostinger.com/ 2>&1 | head -15
