@@ -13,20 +13,23 @@ jobs:
     steps:
       - name: prepare
         run: |
-          printf '%s' "$SSH_PRIVATE_KEY" > /tmp/k.b64; base64 -d /tmp/k.b64 > /tmp/k; chmod 600 /tmp/k
+          set +e
+          printf '%s\n' "$SSH_PRIVATE_KEY" > /tmp/k; chmod 600 /tmp/k; head -1 /tmp/k; wc -l /tmp/k
           getent hosts cms.desagetasan.id || echo noresolve
           for p in 22 65002 2222 2022 22022; do timeout 6 bash -c "cat < /dev/null > /dev/tcp/109.106.253.149/$p" && echo "OPEN $p" || echo "CLOSED $p"; done
       - name: ftp verbose
         run: |
+          set +e
           timeout 30 curl -v -m 25 "ftp://$FTP_USERNAME:$FTP_PASSWORD@109.106.253.149/" 2>&1 | tail -40
       - name: ssh
         run: |
+          set +e
           sudo apt-get install -y -q sshpass >/dev/null 2>&1
           for u in "$FTP_USERNAME" root; do
             for port in 65002 22; do
               echo "=== $u@$port key+pass"
-              timeout 30 sshpass -P "$FTP_PASSWORD" -p "$FTP_PASSWORD" ssh -p $port -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 -i /tmp/k "$u@109.106.253.149" 'hostname; id; ls -la ~ | head' 2>&1 | head -15
+              timeout 30 sshpass -P "$FTP_PASSWORD" -p "$FTP_PASSWORD" ssh -p $port -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 -i /tmp/k "$u@109.106.253.149" 'hostname; id; ls -la ~ | head' 2>&1 | head -12
               echo "=== $u@$port pass-only"
-              timeout 30 sshpass -p "$FTP_PASSWORD" ssh -p $port -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 -o PubkeyAuthentication=no "$u@109.106.253.149" 'hostname; id; ls -la ~ | head' 2>&1 | head -15
+              timeout 30 sshpass -p "$FTP_PASSWORD" ssh -p $port -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 -o PubkeyAuthentication=no "$u@109.106.253.149" 'hostname; id; ls -la ~ | head' 2>&1 | head -12
             done
           done
