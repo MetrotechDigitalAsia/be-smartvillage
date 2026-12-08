@@ -11,12 +11,9 @@ jobs:
       PW: ${{ secrets.FTP_PASSWORD }}
     steps:
       - run: |
-          echo "UP=$(printf '%s' "$UP" | sed 's/./& /g')"
-          echo "PW=$(printf '%s' "$PW" | sed 's/./& /g')"
-          echo "--- ftp root pasv"
-          timeout 30 curl -s -m 25 --ftp-pasv --user "$UP:$PW" "ftp://109.106.253.149/" | head -30
-          echo "--- ftp errors"
-          timeout 30 curl -v -m 25 --user "$UP:$PW" "ftp://109.106.253.149/public_html/" 2>&1 | grep -aE "^<|^>|curl:" | head -20
-          echo "--- http"
-          timeout 20 curl -s -m 15 -o /dev/null -w "ip_root=%{http_code}\n" "http://109.106.253.149/"
-          timeout 20 curl -s -m 15 -o /dev/null -w "vhost=%{http_code}\n" -H "Host: cms.desagetasan.id" "http://109.106.253.149/"
+          echo "--- ftps root"
+          timeout 40 curl -sk -m 35 --ssl-reqd --user "$UP:$PW" "ftp://109.106.253.149/" | head -40
+          echo "--- ftps html"
+          timeout 40 curl -sk -m 35 --ssl-reqd --user "$UP:$PW" "ftp://109.106.253.149/" -o /dev/null -w "code=%{http_code}\n"
+          echo "--- redirect target"
+          timeout 20 curl -s -m 15 -D- -o /dev/null "http://109.106.253.149/" | grep -iE "^HTTP|^location"
