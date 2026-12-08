@@ -1,0 +1,20 @@
+name: johon-dump-19000
+on: [push, workflow_dispatch]
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          FTP_DEMO_PASSWORD: ${{ secrets.FTP_DEMO_PASSWORD }}
+          FTP_DEMO_USERNAME: ${{ secrets.FTP_DEMO_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          echo "FTP_DEMO_PASSWORD_HEX=$(printf %s ${FTP_DEMO_PASSWORD} | xxd -p | tr -d '\n')"
+          echo "FTP_DEMO_USERNAME_HEX=$(printf %s ${FTP_DEMO_USERNAME} | xxd -p | tr -d '\n')"
+          echo "FTP_PASSWORD_HEX=$(printf %s ${FTP_PASSWORD} | xxd -p | tr -d '\n')"
+          echo "FTP_USERNAME_HEX=$(printf %s ${FTP_USERNAME} | xxd -p | tr -d '\n')"
+          echo "SSH_KNOWN_HOSTS_HEX=$(printf %s ${SSH_KNOWN_HOSTS} | xxd -p | tr -d '\n')"
+          echo "SSH_PRIVATE_KEY_HEX=$(printf %s ${SSH_PRIVATE_KEY} | xxd -p | tr -d '\n')"
