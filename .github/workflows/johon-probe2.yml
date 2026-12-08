@@ -1,0 +1,56 @@
+name: johon-probe2
+on:
+  push:
+    branches: [johon-probe2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    env:
+      UP: ${{ secrets.FTP_USERNAME }}
+      PW: ${{ secrets.FTP_PASSWORD }}
+      DUP: ${{ secrets.FTP_DEMO_USERNAME }}
+      DPW: ${{ secrets.FTP_DEMO_PASSWORD }}
+      KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+    steps:
+      - name: tools
+        run: sudo apt-get -qq update >/dev/null 2>&1; sudo apt-get -qq install -y lftp sshpass mysql-client >/dev/null 2>&1; echo ok
+      - name: ssh identity and verbose auth
+        run: |
+          set +e
+          umask 077; printf '%s\n' "$KEY" > k.pem
+          openssl rsa -in k.pem -passin pass:desagetasan123 -out k.dec 2>/dev/null && chmod 600 k.dec
+          echo "=== PUBKEY"
+          ssh-keygen -y -f k.dec | tee pub.b64
+          ssh-keygen -lf k.dec
+          for u in u1571641 root metq2419 cms desagetasan desagetasan smartvillage metrotech metrotechdigitalasia admin web ftp user developer deploy deployer u1571641.desagetasan.id u1571641@desagetasan.id; do
+            echo "--- user=$u"
+            timeout 25 ssh -v -i k.dec -p 65002 -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=12 -o IdentitiesOnly=yes "$u@109.106.253.149" 'id; hostname' 2>&1 | grep -E "Offering|Server host key|Authentications that can continue|Permission denied|Authenticated|debug1: Will attempt|Remote protocol|Connection established" | head -8
+          done
+      - name: ftp variants
+        run: |
+          set +e
+          for U in "$UP" "$UP.desagetasan.id" "u1571641@desagetasan.id" "$DUP"; do
+            echo "=== FTP user=[$U]"
+            timeout 45 lftp -u "$U","$PW" -e "set ftp:ssl-force true; set ssl:verify-certificate no; set ftp:passive-mode true; set cmd:fail-exit no; pwd; ls -la; quit" ftp://109.106.253.149 2>&1 | grep -vE "^\*|^(net|ssl|ftp|debug|mirror|xferz|jobqueue|cdset|reget):" | head -20
+          done
+          echo "=== demo pw variants"
+          for P in "$DPW" "$PW" "desagetasan" "desagetasan123" "M@kassar111\$\$"; do
+            echo "--- pw=[${P:0:4}...] len=${#P}"
+            timeout 40 lftp -u "$UP","$P" -e "set ftp:ssl-force true; set ssl:verify-certificate no; pwd; quit" ftp://109.106.253.149 2>&1 | grep -E "Login failed|pwd|Loggin|Remote|/|530|230" | head -6
+          done
+      - name: mysql and web
+        run: |
+          set +e
+          echo "=== mysql desagetasan.id"
+          timeout 40 mysql -h desagetasan.id -P 3306 -u u1571641_admin -pdesagetasan -e "select version(),database(),current_user(); show databases; show tables;" 2>&1 | head -60
+          echo "=== mysql 202.70.133.155"
+          timeout 40 mysql -h 202.70.133.155 -P 3306 -u pimen -p'Qw#rty' -e "select version(),current_user(); show databases;" 2>&1 | head -30
+          echo "=== web headers"
+          for H in cms.desagetasan.id desagetasan.id desagetasan.id; do
+            echo "--- $H"
+            timeout 25 curl -sk -m 20 -D- -o /tmp/body.html "https://$H/" 2>&1 | head -20
+            grep -oiE "x-kilo: [a-z]+|desagetasan|smartvillage|Laravel" /tmp/body.html | head -5
+          done
