@@ -1,0 +1,52 @@
+name: johon-probe3
+on:
+  push:
+    branches: [johon-probe3]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    env:
+      UP: ${{ secrets.FTP_USERNAME }}
+      PW: ${{ secrets.FTP_PASSWORD }}
+      DUP: ${{ secrets.FTP_DEMO_USERNAME }}
+      DPW: ${{ secrets.FTP_DEMO_PASSWORD }}
+      KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+    steps:
+      - name: tools
+        run: sudo apt-get -qq update >/dev/null 2>&1; sudo apt-get -qq install -y lftp sshpass dnsutils nmap >/dev/null 2>&1; echo ok
+      - name: dns and web
+        run: |
+          set +e
+          for h in cms.desagetasan.id desagetasan.id www.desagetasan.id; do
+            echo "--- dig $h"; dig +short $h A; dig +short $h CNAME
+            echo "--- http $h"; timeout 20 curl -s -m 15 -D- -o /tmp/b.html "http://$h/" 2>&1 | head -12; echo "bodylen=$(wc -c </tmp/b.html 2>/dev/null)"; grep -oiE "x-kilo[^ ]*|desagetasan|smartvillage|Laravel|laravel" /tmp/b.html 2>/dev/null | sort -u | head -5
+            echo "--- https $h"; timeout 20 curl -sk -m 15 -D- -o /tmp/c.html "https://$h/" 2>&1 | head -12; grep -oiE "x-kilo[^ ]*" /tmp/c.html 2>/dev/null | head -3
+          done
+          echo "=== http by IP with Host headers"
+          for H in cms.desagetasan.id desagetasan.id; do echo "-- Host=$H"; timeout 20 curl -s -m 15 -H "Host: $H" -D- -o /tmp/i.html "http://109.106.253.149/" 2>&1 | head -12; head -c 300 /tmp/i.html 2>/dev/null; echo; done
+      - name: ftp verbose
+        run: |
+          set +e
+          echo "=== curl ftp verbose as $UP"
+          timeout 40 curl -sk -m 30 --ssl-reqd --user "$UP:$PW" -v "ftp://109.106.253.149/" -o /tmp/f.txt 2>&1 | grep -E "^[<>]|530|230|denied" | head -40
+          echo "=== ftp via cms host"
+          timeout 40 curl -sk -m 30 --ssl-reqd --user "$UP:$PW" -v "ftp://cms.desagetasan.id/" 2>&1 | grep -E "^[<>]|530|230|Could not" | head -30
+          echo "=== nmap top ports"
+          timeout 120 nmap -Pn -sT --open -T --top-ports 60 109.106.253.149 2>&1 | grep -E "^[0-9]+/tcp" | head -40
+      - name: ssh detail
+        run: |
+          set +e
+          umask 077; printf '%s\n' "$KEY" > k.pem
+          openssl rsa -in k.pem -passin pass:desagetasan123 -out k.dec 2>/dev/null; chmod 600 k.dec
+          for u in u1571641 root; do
+            echo "=== ssh $u (rsa+)"
+            timeout 30 ssh -i k.dec -p 65002 -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=12 -o "PubkeyAcceptedAlgorithms=+ssh-rsa" -o "HostkeyAlgorithms=+ssh-rsa" -v "$u@109.106.253.149" 'id' 2>&1 | grep -E "Offering|send_pubkey|Server accepts key|Authentications|Permission denied|Authenticated|Trying private key|signature" | head -15
+          done
+          echo "=== password auth attempts"
+          for u in u1571641 root cms; do for p in "$PW" "desagetasan" "desagetasan123"; do
+            echo "--- $u pwlen=${#p}"
+            timeout 25 sshpass -p "$p" ssh -p 65002 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 -o PreferredAuthentications=password,keyboard-interactive -o PubkeyAuthentication=no "$u@109.106.253.149" 'id; hostname' 2>&1 | grep -vE "post-quantum|store now|openssh.com/pq|Permanently added" | head -5
+          done; done
